@@ -44,4 +44,4 @@ const invoiceSchema = new mongoose.Schema(
 
 invoiceSchema.index({ tenantId: 1, invoiceId: 1 }, { unique: true });
 
-module.exports = mongoose.model("Invoice", invoiceSchema);
+module.exports = invoiceSchema;

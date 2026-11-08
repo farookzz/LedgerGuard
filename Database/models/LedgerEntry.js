@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const ledgerEntrySchema = new mongoose.Schema(
@@ -51,4 +50,4 @@ ledgerEntrySchema.index(
     { unique: true }
 );
 
-module.exports = mongoose.model("LedgerEntry", ledgerEntrySchema);
+module.exports = ledgerEntrySchema;

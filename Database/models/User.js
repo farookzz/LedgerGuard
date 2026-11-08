@@ -36,4 +36,5 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ tenantId: 1, email: 1 }, { unique: true });
 
-module.exports = mongoose.model("User", userSchema);
+module.exports = userSchema;
+
