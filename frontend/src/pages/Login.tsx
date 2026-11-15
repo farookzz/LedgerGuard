@@ -1,11 +1,13 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import "./Login.css";
+import { useNavigate } from "react-router-dom";
 
 type FormErrors = { email?: string; password?: string };
 type Status = "idle" | "loading" | "error" | "success";
 
 export default function Login() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -46,6 +48,7 @@ export default function Login() {
     if (email === "demo@ledgerguard.com" && password === "Password@123") {
       setStatus("success");
       setMessage("Login successful! Redirecting...");
+      setTimeout(() => navigate("/dashboard"), 800);
     } else {
       setStatus("error");
       setMessage("Invalid email or password. Please try again.");
