@@ -3,6 +3,7 @@ import Login from "./pages/Login";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import Dashboard from "./pages/Dashboard";
 import Placeholder from "./pages/Placeholder";
+import Billing from "./pages/Billing";
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
             path="/transactions"
             element={<Placeholder title="Transactions" />}
           />
+         <Route path="/billing" element={<Billing />} />
           <Route
             path="/usage"
             element={<Placeholder title="Usage & Billing" />}

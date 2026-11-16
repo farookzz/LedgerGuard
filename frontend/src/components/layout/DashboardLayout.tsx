@@ -7,7 +7,8 @@ const tenants = ["Acme Corp", "Globex Ltd", "Initech"];
 const navItems = [
   { to: "/dashboard", label: "Overview" },
   { to: "/transactions", label: "Transactions" },
-  { to: "/usage", label: "Usage & Billing" },
+  { to: "/billing", label: "Billing" },
+  { to: "/usage", label: "Usage" },
   { to: "/settings", label: "Settings" },
 ];
 
