@@ -4,6 +4,7 @@ import DashboardLayout from "./components/layout/DashboardLayout";
 import Dashboard from "./pages/Dashboard";
 import Placeholder from "./pages/Placeholder";
 import Billing from "./pages/Billing";
+import Transactions from "./pages/Transactions";
 
 function App() {
   return (
@@ -13,14 +14,11 @@ function App() {
 
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/billing" element={<Billing />} />
           <Route
-            path="/transactions"
-            element={<Placeholder title="Transactions" />}
-          />
-         <Route path="/billing" element={<Billing />} />
-          <Route
-            path="/usage"
-            element={<Placeholder title="Usage & Billing" />}
+            path="/analytics"
+            element={<Placeholder title="Analytics" />}
           />
           <Route path="/settings" element={<Placeholder title="Settings" />} />
         </Route>

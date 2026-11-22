@@ -8,7 +8,7 @@ const navItems = [
   { to: "/dashboard", label: "Overview" },
   { to: "/transactions", label: "Transactions" },
   { to: "/billing", label: "Billing" },
-  { to: "/usage", label: "Usage" },
+  { to: "/analytics", label: "Analytics" },
   { to: "/settings", label: "Settings" },
 ];
 
