@@ -1,4 +1,3 @@
-
 const assert = require("assert");
 const { connectDB, mongoose } = require("./config/database");
 const { getTenantDatabase } = require("./config/tenantDatabase");
@@ -50,7 +49,7 @@ const runTests = async () => {
 
         console.log("Successful transaction test passed");
 
-        let transactionFailed = false;
+        let transactionError;
 
         try {
             await executeTransaction(tenantId, async ({ session, models }) => {
@@ -75,10 +74,14 @@ const runTests = async () => {
                 await models.LedgerEntry.create([ledgerData], { session });
             });
         } catch (error) {
-            transactionFailed = true;
+            transactionError = error;
         }
 
-        assert.ok(transactionFailed, "Duplicate ledger entry should fail");
+        assert.strictEqual(
+            transactionError?.code,
+            11000,
+            "Expected a duplicate-key error"
+        );
 
         const rolledBackInvoice = await models.Invoice.findOne({
             invoiceId: rollbackInvoiceId
@@ -94,6 +97,7 @@ const runTests = async () => {
         console.log("Transaction rollback test passed");
         console.log("All MongoDB transaction tests passed");
     } finally {
+    try {
         if (models) {
             await models.Invoice.deleteMany({
                 invoiceId: { $in: [invoiceId, rollbackInvoiceId] }
@@ -103,9 +107,10 @@ const runTests = async () => {
                 entryId: { $in: [ledgerEntryId, rollbackLedgerId] }
             });
         }
-
+    } finally {
         await mongoose.disconnect();
     }
+}
 };
 
 runTests().catch(error => {
