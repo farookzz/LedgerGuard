@@ -5,6 +5,7 @@ import Dashboard from "./pages/Dashboard";
 import Placeholder from "./pages/Placeholder";
 import Billing from "./pages/Billing";
 import Transactions from "./pages/Transactions";
+import Analytics from "./pages/Analytics";
 
 function App() {
   return (
@@ -16,10 +17,7 @@ function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/transactions" element={<Transactions />} />
           <Route path="/billing" element={<Billing />} />
-          <Route
-            path="/analytics"
-            element={<Placeholder title="Analytics" />}
-          />
+          <Route path="/analytics" element={<Analytics />} />
           <Route path="/settings" element={<Placeholder title="Settings" />} />
         </Route>
 

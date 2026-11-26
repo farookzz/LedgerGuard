@@ -23,7 +23,11 @@ export default function Billing() {
     let balance = 0;
     return ledgerEntries
       .filter((e) => e.tenant === tenant)
-      .sort((a, b) => a.date.localeCompare(b.date))
+       .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          a.id.localeCompare(b.id, undefined, { numeric: true })
+        )
       .map((e) => {
         if (e.status === "Completed") {
           balance += e.type === "Charge" ? e.amount : -e.amount;
