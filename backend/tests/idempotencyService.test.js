@@ -98,7 +98,8 @@ test("validateExistingIdempotencyRecord identifies an in-progress request", () =
 });
 
 // 8. Failed request should be identified
-test("validateExistingIdempotencyRecord identifies a failed request", () => {
+// 8. Failed request with the same payload should allow retry
+test("validateExistingIdempotencyRecord allows retry for a failed request", () => {
     const result = validateExistingIdempotencyRecord({
         existingRecord: {
             requestHash: "hash123",
@@ -107,7 +108,7 @@ test("validateExistingIdempotencyRecord identifies a failed request", () => {
         requestHash: "hash123"
     });
 
-    assert.deepEqual(result, { action: "failed" });
+    assert.deepEqual(result, { action: "retry" });
 });
 
 // 9. Existing record lookup should pass the MongoDB session
@@ -137,16 +138,28 @@ test("findExistingIdempotencyRecord passes the supplied session", async () => {
     assert.equal(receivedSession, session);
 });
 
-// 10. Reservation should save the record using the supplied session
+
+// 10. Reservation should save a new processing record using the session
 test("reserveIdempotencyKey saves a processing record with the session", async () => {
     const session = { id: "test-session" };
     let savedOptions;
     let savedRecord;
+    let receivedSession;
 
     class MockIdempotency {
         constructor(data) {
             Object.assign(this, data);
             savedRecord = this;
+        }
+
+        static findOne() {
+            return {
+                session(value) {
+                    receivedSession = value;
+                    return this;
+                },
+                exec: async () => null
+            };
         }
 
         async save(options) {
@@ -163,13 +176,15 @@ test("reserveIdempotencyKey saves a processing record with the session", async (
         session
     });
 
+    assert.equal(receivedSession, session);
     assert.equal(savedOptions.session, session);
     assert.equal(savedRecord.status, "processing");
     assert.equal(savedRecord.tenantId, "tenant1");
+    assert.equal(savedRecord.idempotencyKey, "key1");
+    assert.equal(savedRecord.requestHash, "hash123");
     assert.ok(savedRecord.transactionId);
     assert.equal(result, savedRecord);
 });
-
 // 11. Reservation should require a session
 test("reserveIdempotencyKey rejects a missing session", async () => {
     await assert.rejects(
@@ -233,4 +248,183 @@ test("completeIdempotencyRecord rejects a missing session", async () => {
         }),
         /MongoDB session is required/
     );
+});
+
+// 14. Failed request with the same key and payload should be reclaimed
+test("reserveIdempotencyKey retries a failed request atomically", async () => {
+    const session = { id: "test-session" };
+    const existingRecord = {
+        tenantId: "tenant1",
+        idempotencyKey: "key1",
+        requestHash: "hash123",
+        status: "failed"
+    };
+
+    let receivedQuery;
+    let receivedUpdate;
+    let receivedOptions;
+
+    const retriedRecord = {
+        ...existingRecord,
+        status: "processing"
+    };
+
+    const Idempotency = {
+        findOne() {
+            return {
+                session() {
+                    return this;
+                },
+                exec: async () => existingRecord
+            };
+        },
+
+        async findOneAndUpdate(query, update, options) {
+            receivedQuery = query;
+            receivedUpdate = update;
+            receivedOptions = options;
+            return retriedRecord;
+        }
+    };
+
+    const result = await reserveIdempotencyKey({
+        Idempotency,
+        tenantId: "tenant1",
+        idempotencyKey: "key1",
+        requestHash: "hash123",
+        session
+    });
+
+    assert.equal(receivedQuery.status, "failed");
+    assert.equal(receivedQuery.requestHash, "hash123");
+    assert.equal(receivedUpdate.$set.status, "processing");
+    assert.equal(receivedUpdate.$set.completedAt, null);
+    assert.ok(receivedUpdate.$set.transactionId);
+    assert.equal(receivedUpdate.$unset.response, 1);
+    assert.equal(receivedOptions.session, session);
+    assert.equal(result, retriedRecord);
+});
+
+// 15. Failed request with a different payload should be rejected
+test("reserveIdempotencyKey rejects a different payload for a failed key", async () => {
+    const existingRecord = {
+        tenantId: "tenant1",
+        idempotencyKey: "key1",
+        requestHash: "old-hash",
+        status: "failed"
+    };
+
+    let updateCalled = false;
+
+    const Idempotency = {
+        findOne() {
+            return {
+                session() {
+                    return this;
+                },
+                exec: async () => existingRecord
+            };
+        },
+
+        async findOneAndUpdate() {
+            updateCalled = true;
+        }
+    };
+
+    await assert.rejects(
+        reserveIdempotencyKey({
+            Idempotency,
+            tenantId: "tenant1",
+            idempotencyKey: "key1",
+            requestHash: "new-hash",
+            session: { id: "test-session" }
+        }),
+        (error) => error.statusCode === 409 &&
+            error.code === "IDEMPOTENCY_CONFLICT"
+    );
+
+    assert.equal(updateCalled, false);
+});
+
+// 16. An existing processing request should not be reserved again
+test("reserveIdempotencyKey rejects an already processing request", async () => {
+    const existingRecord = {
+        tenantId: "tenant1",
+        idempotencyKey: "key1",
+        requestHash: "hash123",
+        status: "processing"
+    };
+
+    let updateCalled = false;
+
+    const Idempotency = {
+        findOne() {
+            return {
+                session() {
+                    return this;
+                },
+                exec: async () => existingRecord
+            };
+        },
+
+        async findOneAndUpdate() {
+            updateCalled = true;
+        }
+    };
+
+    await assert.rejects(
+        reserveIdempotencyKey({
+            Idempotency,
+            tenantId: "tenant1",
+            idempotencyKey: "key1",
+            requestHash: "hash123",
+            session: { id: "test-session" }
+        }),
+        (error) => error.statusCode === 409 &&
+            error.code === "IDEMPOTENCY_KEY_ALREADY_EXISTS"
+    );
+
+    assert.equal(updateCalled, false);
+});
+
+// 17. If another request reclaims the failed record first, reject this request
+test("reserveIdempotencyKey rejects when another retry already reclaimed the record", async () => {
+    const existingRecord = {
+        tenantId: "tenant1",
+        idempotencyKey: "key1",
+        requestHash: "hash123",
+        status: "failed"
+    };
+
+    let receivedQuery;
+
+    const Idempotency = {
+        findOne() {
+            return {
+                session() {
+                    return this;
+                },
+                exec: async () => existingRecord
+            };
+        },
+
+        async findOneAndUpdate(query) {
+            receivedQuery = query;
+            return null;
+        }
+    };
+
+    await assert.rejects(
+        reserveIdempotencyKey({
+            Idempotency,
+            tenantId: "tenant1",
+            idempotencyKey: "key1",
+            requestHash: "hash123",
+            session: { id: "test-session" }
+        }),
+        (error) => error.statusCode === 409 &&
+            error.code === "IDEMPOTENCY_KEY_ALREADY_EXISTS"
+    );
+
+    assert.equal(receivedQuery.status, "failed");
 });

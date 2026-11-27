@@ -1,6 +1,6 @@
+
 const crypto = require("crypto");
 
-// Generate a unique hash for the request payload
 // Validate and normalize required string values
 const validateRequiredString = (value, fieldName) => {
     if (typeof value !== "string" || !value.trim()) {
@@ -13,17 +13,25 @@ const validateRequiredString = (value, fieldName) => {
 // Convert JSON-compatible values into a consistent JSON string
 const stableStringify = (value) => {
     const normalize = (current, inArray = false) => {
-        if (current === undefined || typeof current === "function" ||
-            typeof current === "symbol") {
+        if (
+            current === undefined ||
+            typeof current === "function" ||
+            typeof current === "symbol"
+        ) {
             return inArray ? null : undefined;
         }
 
         if (current === null || typeof current !== "object") {
             if (typeof current === "bigint") {
-                throw new Error("BigInt is not supported in request payload");
+                throw new Error(
+                    "BigInt is not supported in request payload"
+                );
             }
 
-            if (typeof current === "number" && !Number.isFinite(current)) {
+            if (
+                typeof current === "number" &&
+                !Number.isFinite(current)
+            ) {
                 return null;
             }
 
@@ -40,10 +48,9 @@ const stableStringify = (value) => {
             return current.map(item => normalize(item, true));
         }
 
-        const sortedKeys = Object.keys(current).sort();
         const result = {};
 
-        for (const key of sortedKeys) {
+        for (const key of Object.keys(current).sort()) {
             const normalizedValue = normalize(current[key]);
 
             if (normalizedValue !== undefined) {
@@ -65,14 +72,21 @@ const stableStringify = (value) => {
 
 // Generate a consistent SHA-256 request hash
 const createRequestHash = (payload) => {
-    const requestString = stableStringify(payload);
-
     return crypto
         .createHash("sha256")
-        .update(requestString)
+        .update(stableStringify(payload))
         .digest("hex");
 };
 
+// Create an HTTP conflict error
+const createConflictError = (message) => {
+    const error = new Error(message);
+
+    error.statusCode = 409;
+    error.code = "IDEMPOTENCY_CONFLICT";
+
+    return error;
+};
 
 // Find an existing idempotency record
 const findExistingIdempotencyRecord = async ({
@@ -85,25 +99,26 @@ const findExistingIdempotencyRecord = async ({
         throw new Error("Idempotency model is required");
     }
 
-const normalizedTenantId = validateRequiredString(
-    tenantId,
-    "Tenant ID"
-);
+    const normalizedTenantId = validateRequiredString(
+        tenantId,
+        "Tenant ID"
+    );
 
-const normalizedKey = validateRequiredString(
-    idempotencyKey,
-    "Idempotency key"
-);
-   let query = Idempotency.findOne({
-    tenantId: normalizedTenantId,
-    idempotencyKey: normalizedKey
-});
+    const normalizedKey = validateRequiredString(
+        idempotencyKey,
+        "Idempotency key"
+    );
+
+    let query = Idempotency.findOne({
+        tenantId: normalizedTenantId,
+        idempotencyKey: normalizedKey
+    });
 
     if (session) {
         query = query.session(session);
     }
 
-    return await query.exec();
+    return query.exec();
 };
 
 // Validate an existing idempotency record
@@ -111,24 +126,20 @@ const validateExistingIdempotencyRecord = ({
     existingRecord,
     requestHash
 }) => {
-    // No previous record: allow a new request
     if (!existingRecord) {
         return {
             action: "proceed"
         };
     }
 
-    // Same key but different request payload
+    // Reject a different payload for the same key
     if (existingRecord.requestHash !== requestHash) {
-        const error = new Error(
+        throw createConflictError(
             "Idempotency key already used with a different request"
         );
-
-        error.statusCode = 409;
-        throw error;
     }
 
-    // Request was already completed
+    // Replay the original response
     if (existingRecord.status === "completed") {
         return {
             action: "replay",
@@ -136,26 +147,26 @@ const validateExistingIdempotencyRecord = ({
         };
     }
 
-    // Request is still processing
+    // Prevent simultaneous processing
     if (existingRecord.status === "processing") {
         return {
             action: "in_progress"
         };
     }
 
-    // Previous request failed
-  if (existingRecord.status === "failed") {
-    return {
-        action: "failed"
-    };
-}
+    // Allow retry of a previously failed request
+    if (existingRecord.status === "failed") {
+        return {
+            action: "retry"
+        };
+    }
 
-// Unexpected status
-throw new Error(
-    `Unexpected idempotency status: ${existingRecord.status}`
-);
+    throw new Error(
+        `Unexpected idempotency status: ${existingRecord.status}`
+    );
 };
-// Reserve a new idempotency key
+
+// Reserve a new idempotency key or reclaim a failed record
 const reserveIdempotencyKey = async ({
     Idempotency,
     tenantId,
@@ -171,10 +182,80 @@ const reserveIdempotencyKey = async ({
         throw new Error("MongoDB session is required");
     }
 
-    const normalizedTenantId = validateRequiredString(tenantId, "Tenant ID");
-    const normalizedKey = validateRequiredString(idempotencyKey, "Idempotency key");
-    const normalizedHash = validateRequiredString(requestHash, "Request hash");
+    const normalizedTenantId = validateRequiredString(
+        tenantId,
+        "Tenant ID"
+    );
 
+    const normalizedKey = validateRequiredString(
+        idempotencyKey,
+        "Idempotency key"
+    );
+
+    const normalizedHash = validateRequiredString(
+        requestHash,
+        "Request hash"
+    );
+
+    // Check whether the key already exists
+    const existingRecord = await findExistingIdempotencyRecord({
+        Idempotency,
+        tenantId: normalizedTenantId,
+        idempotencyKey: normalizedKey,
+        session
+    });
+
+    if (existingRecord) {
+        // Same key with a different payload is not allowed
+        if (existingRecord.requestHash !== normalizedHash) {
+            throw createConflictError(
+                "Idempotency key already used with a different request"
+            );
+        }
+
+        // Atomically reclaim a failed request
+        if (existingRecord.status === "failed") {
+            const retriedRecord = await Idempotency.findOneAndUpdate(
+                {
+                    tenantId: normalizedTenantId,
+                    idempotencyKey: normalizedKey,
+                    requestHash: normalizedHash,
+                    status: "failed"
+                },
+                {
+                    $set: {
+                        status: "processing",
+                        transactionId: crypto.randomUUID(),
+                        completedAt: null
+                    },
+                    $unset: {
+                        response: 1
+                    }
+                },
+                {
+                    new: true,
+                    runValidators: true,
+                    session
+                }
+            );
+
+            if (retriedRecord) {
+                return retriedRecord;
+            }
+        }
+
+        // Existing processing/completed record or another retry won
+        const duplicateError = new Error(
+            "This idempotency key is already being processed or has been used"
+        );
+
+        duplicateError.code = "IDEMPOTENCY_KEY_ALREADY_EXISTS";
+        duplicateError.statusCode = 409;
+
+        throw duplicateError;
+    }
+
+    // Create a new processing record
     const record = new Idempotency({
         tenantId: normalizedTenantId,
         idempotencyKey: normalizedKey,
@@ -185,21 +266,26 @@ const reserveIdempotencyKey = async ({
 
     try {
         await record.save({ session });
+
         return record;
     } catch (error) {
         if (error.code === 11000) {
+            // Do not query again using a possibly aborted transaction
             const duplicateError = new Error(
-                "This idempotency key has already been used"
+                "This idempotency key was reserved by another request"
             );
+
             duplicateError.code = "IDEMPOTENCY_KEY_ALREADY_EXISTS";
+            duplicateError.statusCode = 409;
+
             throw duplicateError;
         }
 
         throw error;
     }
 };
-// Mark an idempotency record as completed
 
+// Mark an idempotency record as completed
 const completeIdempotencyRecord = async ({
     Idempotency,
     tenantId,
