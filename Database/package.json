@@ -5,14 +5,17 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "test:connection": "node testConnection.js"
+    "test:connection": "node testConnection.js",
+    "test:transactions": "node testTransactions.js",
+    "test:analytics": "node testAnalytics.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "dotenv": "^18.0.9",
-    "mongoose": "^9.12.0"
+    "mongoose": "^9.12.1"
   }
 }
