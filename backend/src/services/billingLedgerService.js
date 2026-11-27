@@ -18,13 +18,19 @@ const validateEntryType = (entryType) => {
     }
 };
 
-// Convert and validate amount safely
+
+// Validate amount without JavaScript floating-point conversion
 const validateAmount = (amount) => {
-    if (
-        typeof amount !== "string" &&
-        typeof amount !== "number"
-    ) {
+    if (typeof amount !== "string" && typeof amount !== "number") {
         throw new Error("Amount must be a valid positive number");
+    }
+
+    // Decimal amounts must be provided as strings to preserve precision.
+    // Numeric inputs are accepted only when they are safe integers.
+    if (typeof amount === "number" && !Number.isSafeInteger(amount)) {
+        throw new Error(
+            "Decimal amounts must be provided as strings to preserve precision"
+        );
     }
 
     const amountString = String(amount);
@@ -33,8 +39,18 @@ const validateAmount = (amount) => {
         throw new Error("Amount must be a valid positive number");
     }
 
-    if (Number(amountString) <= 0 || !Number.isFinite(Number(amountString))) {
+    // Reject zero without converting to JavaScript Number.
+    const significantDigits = amountString
+        .replace(".", "")
+        .replace(/^0+/, "");
+
+    if (!significantDigits) {
         throw new Error("Amount must be greater than zero");
+    }
+
+    // MongoDB Decimal128 supports up to 34 significant decimal digits.
+    if (significantDigits.length > 34) {
+        throw new Error("Amount exceeds Decimal128 precision (34 digits)");
     }
 
     try {
