@@ -65,8 +65,11 @@ const validateSession = (session) => {
     if (!session || typeof session.inTransaction !== "function") {
         throw new Error("A valid MongoDB session is required");
     }
-};
 
+    if (!session.inTransaction()) {
+        throw new Error("An active MongoDB transaction is required");
+    }
+};
 // Create a debit or credit ledger entry
 const createLedgerEntry = async ({
     LedgerEntry,
