@@ -325,3 +325,76 @@ test("rejects invalid ledger status filter", async () => {
         /Invalid ledger entry status/
     );
 });
+
+test("preserves Decimal128 precision for decimal string amounts", async () => {
+    class FakeLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
+
+        async save() {
+            return this;
+        }
+    }
+
+    const result = await createLedgerEntry({
+        LedgerEntry: FakeLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "debit",
+        amount: "0.1234567890123456789012345678901234",
+        session: createSession()
+    });
+
+    assert.equal(
+        result.amount.toString(),
+        "0.1234567890123456789012345678901234"
+    );
+});
+
+test("rejects amounts exceeding 34 significant digits", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: "12345678901234567890123456789012345",
+            session: createSession()
+        }),
+        /Decimal128 precision/
+    );
+});
+
+test("rejects fractional JavaScript numbers to prevent precision loss", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: 1500.25,
+            session: createSession()
+        }),
+        /provided as strings/
+    );
+});
+
+test("preserves small decimal string amounts", async () => {
+    class FakeLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
+
+        async save() {
+            return this;
+        }
+    }
+
+    const result = await createLedgerEntry({
+        LedgerEntry: FakeLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "credit",
+        amount: "0.000001",
+        session: createSession()
+    });
+
+    assert.equal(result.amount.toString(), "0.000001");
+});
