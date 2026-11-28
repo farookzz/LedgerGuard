@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -48,27 +49,42 @@ const validatePayload = (body) => {
         !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(String(body.amount)) ||
         /^0+(?:\.0+)?$/.test(String(body.amount))
     ) {
-        const error = new Error("A valid positive amount is required; use a string for decimal amounts");
+        const error = new Error(
+            "A valid positive amount is required; use a string for decimal amounts"
+        );
         error.statusCode = 400;
         throw error;
     }
 
-    if (body.currency !== undefined &&
-        (typeof body.currency !== "string" || !/^[A-Za-z]{3}$/.test(body.currency.trim()))) {
+    if (
+        body.currency !== undefined &&
+        (
+            typeof body.currency !== "string" ||
+            !/^[A-Za-z]{3}$/.test(body.currency.trim())
+        )
+    ) {
         const error = new Error("A valid three-letter currency code is required");
         error.statusCode = 400;
         throw error;
     }
 
-    if (body.invoiceId !== undefined &&
+    if (
+        body.invoiceId !== undefined &&
         body.invoiceId !== null &&
-        (typeof body.invoiceId !== "string" || !body.invoiceId.trim())) {
+        (
+            typeof body.invoiceId !== "string" ||
+            !body.invoiceId.trim()
+        )
+    ) {
         const error = new Error("Invoice ID must be a non-empty string");
         error.statusCode = 400;
         throw error;
     }
 
-    if (body.description !== undefined && typeof body.description !== "string") {
+    if (
+        body.description !== undefined &&
+        typeof body.description !== "string"
+    ) {
         const error = new Error("Description must be a string");
         error.statusCode = 400;
         throw error;
@@ -93,6 +109,7 @@ router.post(
         const idempotencyKey = req.get("Idempotency-Key");
 
         let reservationCreated = false;
+        let transactionId = null;
 
         try {
             if (!idempotencyKey || !idempotencyKey.trim()) {
@@ -101,6 +118,8 @@ router.post(
                     message: "Idempotency-Key header is required"
                 });
             }
+
+            const normalizedKey = idempotencyKey.trim();
 
             validatePayload(req.body);
 
@@ -117,7 +136,7 @@ router.post(
             // Check for an existing request before reserving the key.
             const existingRecord = await req.models.Idempotency.findOne({
                 tenantId,
-                idempotencyKey: idempotencyKey.trim()
+                idempotencyKey: normalizedKey
             }).exec();
 
             const existingResult = validateExistingIdempotencyRecord({
@@ -141,18 +160,26 @@ router.post(
                 });
             }
 
-            // Reserve in its own transaction so billing rollback
-            // cannot remove the reservation.
-            await executeTransaction(tenantId, async ({ session, models }) => {
-                await reserveIdempotencyKey({
-                    Idempotency: models.Idempotency,
-                    tenantId,
-                    idempotencyKey,
-                    requestHash,
-                    session
-                });
-            });
+            // Reserve the key in its own transaction.
+            // Capture the reservation's ownership token.
+            const reservation = await executeTransaction(
+                tenantId,
+                async ({ session, models }) => {
+                    return await reserveIdempotencyKey({
+                        Idempotency: models.Idempotency,
+                        tenantId,
+                        idempotencyKey: normalizedKey,
+                        requestHash,
+                        session
+                    });
+                }
+            );
 
+            if (!reservation || !reservation.transactionId) {
+                throw new Error("Idempotency reservation token was not returned");
+            }
+
+            transactionId = reservation.transactionId;
             reservationCreated = true;
 
             // Create the ledger entry and complete idempotency atomically.
@@ -180,7 +207,8 @@ router.post(
                     await completeIdempotencyRecord({
                         Idempotency: models.Idempotency,
                         tenantId,
-                        idempotencyKey,
+                        idempotencyKey: normalizedKey,
+                        transactionId,
                         response,
                         session
                     });
@@ -189,20 +217,28 @@ router.post(
                 }
             );
 
-            return res.status(savedResponse.statusCode).json(savedResponse.body);
+            return res
+                .status(savedResponse.statusCode)
+                .json(savedResponse.body);
 
         } catch (error) {
             // Mark failed only if this request successfully reserved the key.
-            if (reservationCreated) {
+            // The ownership token prevents an older request from changing
+            // a newer retry's reservation.
+            if (reservationCreated && transactionId) {
                 try {
-                    await executeTransaction(tenantId, async ({ session, models }) => {
-                        await markIdempotencyRecordAsFailed({
-                            Idempotency: models.Idempotency,
-                            tenantId,
-                            idempotencyKey,
-                            session
-                        });
-                    });
+                    await executeTransaction(
+                        tenantId,
+                        async ({ session, models }) => {
+                            await markIdempotencyRecordAsFailed({
+                                Idempotency: models.Idempotency,
+                                tenantId,
+                                idempotencyKey: idempotencyKey.trim(),
+                                transactionId,
+                                session
+                            });
+                        }
+                    );
                 } catch (failureError) {
                     console.error(
                         "Could not mark idempotency request as failed:",

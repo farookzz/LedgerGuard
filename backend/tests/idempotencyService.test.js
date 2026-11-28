@@ -199,9 +199,11 @@ test("reserveIdempotencyKey rejects a missing session", async () => {
 });
 
 // 12. Completion should update the record using the same session
-test("completeIdempotencyRecord completes a record with the session", async () => {
+// and the reservation ownership token.
+test("completeIdempotencyRecord completes a record with the session and transactionId", async () => {
     const session = { id: "test-session" };
-    const response = { transactionId: "txn123" };
+    const transactionId = "txn123";
+    const response = { statusCode: 201, body: { success: true } };
 
     let receivedQuery;
     let receivedUpdate;
@@ -210,6 +212,7 @@ test("completeIdempotencyRecord completes a record with the session", async () =
     const expectedRecord = {
         tenantId: "tenant1",
         idempotencyKey: "key1",
+        transactionId,
         status: "completed"
     };
 
@@ -226,10 +229,14 @@ test("completeIdempotencyRecord completes a record with the session", async () =
         Idempotency,
         tenantId: "tenant1",
         idempotencyKey: "key1",
+        transactionId,
         response,
         session
     });
 
+    assert.equal(receivedQuery.tenantId, "tenant1");
+    assert.equal(receivedQuery.idempotencyKey, "key1");
+    assert.equal(receivedQuery.transactionId, transactionId);
     assert.equal(receivedQuery.status, "processing");
     assert.equal(receivedUpdate.$set.status, "completed");
     assert.deepEqual(receivedUpdate.$set.response, response);
@@ -244,6 +251,7 @@ test("completeIdempotencyRecord rejects a missing session", async () => {
             Idempotency: {},
             tenantId: "tenant1",
             idempotencyKey: "key1",
+            transactionId: "txn123",
             response: {}
         }),
         /MongoDB session is required/
@@ -430,9 +438,10 @@ test("reserveIdempotencyKey rejects when another retry already reclaimed the rec
     assert.equal(receivedQuery.status, "failed");
 });
 
-// 18. Failure should update a processing record to failed
-test("markIdempotencyRecordAsFailed marks a processing record as failed", async () => {
+// 18. Failure should update only the processing record owned by this transaction
+test("markIdempotencyRecordAsFailed marks a processing record as failed using transactionId", async () => {
     const session = { id: "failure-session" };
+    const transactionId = "txn123";
 
     let receivedQuery;
     let receivedUpdate;
@@ -441,6 +450,7 @@ test("markIdempotencyRecordAsFailed marks a processing record as failed", async 
     const expectedRecord = {
         tenantId: "tenant1",
         idempotencyKey: "key1",
+        transactionId,
         status: "failed"
     };
 
@@ -457,11 +467,13 @@ test("markIdempotencyRecordAsFailed marks a processing record as failed", async 
         Idempotency,
         tenantId: "tenant1",
         idempotencyKey: "key1",
+        transactionId,
         session
     });
 
     assert.equal(receivedQuery.tenantId, "tenant1");
     assert.equal(receivedQuery.idempotencyKey, "key1");
+    assert.equal(receivedQuery.transactionId, transactionId);
     assert.equal(receivedQuery.status, "processing");
     assert.equal(receivedUpdate.$set.status, "failed");
     assert.equal(receivedUpdate.$set.completedAt, null);
@@ -476,7 +488,8 @@ test("markIdempotencyRecordAsFailed rejects a missing session", async () => {
         markIdempotencyRecordAsFailed({
             Idempotency: {},
             tenantId: "tenant1",
-            idempotencyKey: "key1"
+            idempotencyKey: "key1",
+            transactionId: "txn123"
         }),
         /MongoDB session is required/
     );
