@@ -1,6 +1,4 @@
-
 const crypto = require("crypto");
-
 // Validate tenant ID
 const validateTenantId = (tenantId) => {
     if (typeof tenantId !== "string" || !tenantId.trim()) {
@@ -9,7 +7,6 @@ const validateTenantId = (tenantId) => {
 
     return tenantId.trim();
 };
-
 // Validate entry type
 const validateEntryType = (entryType) => {
     if (!["debit", "credit"].includes(entryType)) {
@@ -17,24 +14,28 @@ const validateEntryType = (entryType) => {
     }
 };
 
-// Validate amount without floating-point conversion
+
+// Validate amount without JavaScript floating-point conversion
 const validateAmount = (amount) => {
     if (typeof amount !== "string" && typeof amount !== "number") {
         throw new Error("Amount must be a valid positive number");
     }
 
+    // Decimal amounts must be provided as strings to preserve precision.
+    // Numeric inputs are accepted only when they are safe integers.
     if (typeof amount === "number" && !Number.isSafeInteger(amount)) {
         throw new Error(
             "Decimal amounts must be provided as strings to preserve precision"
         );
     }
 
-    const amountString = String(amount).trim();
+    const amountString = String(amount);
 
-    if (!/^\d+(\.\d+)?$/.test(amountString)) {
+    if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(amountString)) {
         throw new Error("Amount must be a valid positive number");
     }
 
+    // Reject zero without converting to JavaScript Number.
     const significantDigits = amountString
         .replace(".", "")
         .replace(/^0+/, "");
@@ -43,15 +44,14 @@ const validateAmount = (amount) => {
         throw new Error("Amount must be greater than zero");
     }
 
+    // MongoDB Decimal128 supports up to 34 significant decimal digits.
     if (significantDigits.length > 34) {
         throw new Error("Amount exceeds Decimal128 precision (34 digits)");
     }
-
-    // Let the LedgerEntry model cast the string to Decimal128.
     return amountString;
 };
 
-// Validate MongoDB transaction session
+// Validate MongoDB session
 const validateSession = (session) => {
     if (!session || typeof session.inTransaction !== "function") {
         throw new Error("A valid MongoDB session is required");
@@ -61,7 +61,6 @@ const validateSession = (session) => {
         throw new Error("An active MongoDB transaction is required");
     }
 };
-
 // Create a debit or credit ledger entry
 const createLedgerEntry = async ({
     LedgerEntry,
@@ -83,19 +82,15 @@ const createLedgerEntry = async ({
 
     validateEntryType(entryType);
 
-    const amountString = validateAmount(amount);
+    const validAmount = validateAmount(amount);
 
-    if (
-        typeof currency !== "string" ||
-        !/^[A-Za-z]{3}$/.test(currency.trim())
-    ) {
+    if (typeof currency !== "string" ||
+        !/^[A-Za-z]{3}$/.test(currency.trim())) {
         throw new Error("A valid three-letter currency code is required");
     }
 
-    if (
-        invoiceId !== null &&
-        (typeof invoiceId !== "string" || !invoiceId.trim())
-    ) {
+    if (invoiceId !== null &&
+        (typeof invoiceId !== "string" || !invoiceId.trim())) {
         throw new Error("Invoice ID must be a non-empty string");
     }
 
@@ -108,7 +103,7 @@ const createLedgerEntry = async ({
         tenantId: validTenantId,
         invoiceId: invoiceId ? invoiceId.trim() : null,
         entryType,
-        amount: amountString,
+        amount: validAmount,
         currency: currency.trim().toUpperCase(),
         description: description.trim(),
         status: "completed"
@@ -121,7 +116,6 @@ const createLedgerEntry = async ({
             const duplicateError = new Error(
                 "A ledger entry with this ID already exists"
             );
-
             duplicateError.code = "DUPLICATE_LEDGER_ENTRY";
             throw duplicateError;
         }
@@ -221,7 +215,6 @@ const getTenantLedgerEntries = async ({
     return query.exec();
 };
 
-// Export service functions
 module.exports = {
     createLedgerEntry,
     getLedgerEntryById,
