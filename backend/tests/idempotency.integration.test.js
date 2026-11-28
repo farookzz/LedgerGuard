@@ -1,6 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
+const path = require("path");
+
+require("dotenv").config({
+    path: path.resolve(__dirname, "../../Database/.env")
+});
 
 const enabled = process.env.RUN_MONGODB_INTEGRATION === "true";
 
@@ -29,7 +34,7 @@ test("Idempotency MongoDB integration", { skip: !enabled }, async (t) => {
         assert.equal(
             tenant.databaseName,
             "ledgerguard_idempotency_test",
-            "Safety check failed: integration tests must use the dedicated test database"
+            "Integration tests must use the dedicated test database"
         );
 
         const prefix = `integration-${crypto.randomUUID()}`;
@@ -38,6 +43,7 @@ test("Idempotency MongoDB integration", { skip: !enabled }, async (t) => {
         const key = `${prefix}-replay`;
         const response = { success: true, transactionId: prefix };
 
+        // Test 1: Reservation and response replay
         await t.test("reservation and response replay", async () => {
             await executeTransaction(tenantId, async ({ session, models }) => {
                 await reserveIdempotencyKey({
@@ -75,6 +81,7 @@ test("Idempotency MongoDB integration", { skip: !enabled }, async (t) => {
             });
         });
 
+        // Test 2: Duplicate-key handling
         await t.test("duplicate-key handling", async () => {
             await assert.rejects(
                 () => executeTransaction(tenantId, async ({ session, models }) => {
@@ -104,6 +111,52 @@ test("Idempotency MongoDB integration", { skip: !enabled }, async (t) => {
             );
         });
 
+        // Test 3: Concurrent requests
+        await t.test("concurrent requests cannot reserve the same key", async () => {
+            const concurrentKey = `${prefix}-concurrent`;
+
+            const results = await Promise.allSettled([
+                executeTransaction(tenantId, async ({ session, models }) => {
+                    await reserveIdempotencyKey({
+                        Idempotency: models.Idempotency,
+                        tenantId,
+                        idempotencyKey: concurrentKey,
+                        requestHash,
+                        session
+                    });
+                }),
+                executeTransaction(tenantId, async ({ session, models }) => {
+                    await reserveIdempotencyKey({
+                        Idempotency: models.Idempotency,
+                        tenantId,
+                        idempotencyKey: concurrentKey,
+                        requestHash,
+                        session
+                    });
+                })
+            ]);
+
+            assert.equal(
+                results.filter(r => r.status === "fulfilled").length,
+                1,
+                "Exactly one request should succeed"
+            );
+
+            assert.equal(
+                results.filter(r => r.status === "rejected").length,
+                1,
+                "Exactly one request should fail"
+            );
+
+            const recordCount = await models.Idempotency.countDocuments({
+                tenantId,
+                idempotencyKey: concurrentKey
+            });
+
+            assert.equal(recordCount, 1);
+        });
+
+        // Test 4: Transaction rollback
         await t.test("transaction rollback", async () => {
             const rollbackKey = `${prefix}-rollback`;
 
