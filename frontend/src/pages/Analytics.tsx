@@ -121,13 +121,13 @@ export default function Analytics() {
             <div className="an-panel">
               <h2>API usage trend</h2>
               <div className="an-chart-placeholder">
-                Chart will be added in LG31 (Chart.js)
+                Chart will be added
               </div>
             </div>
             <div className="an-panel">
               <h2>Cost trend</h2>
               <div className="an-chart-placeholder">
-                Chart will be added in LG31 (Chart.js)
+                Chart will be added
               </div>
             </div>
           </section>
