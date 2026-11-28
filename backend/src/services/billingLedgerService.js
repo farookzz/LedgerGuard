@@ -1,7 +1,4 @@
-
 const crypto = require("crypto");
-const mongoose = require("mongoose");
-
 // Validate tenant ID
 const validateTenantId = (tenantId) => {
     if (typeof tenantId !== "string" || !tenantId.trim()) {
@@ -10,7 +7,6 @@ const validateTenantId = (tenantId) => {
 
     return tenantId.trim();
 };
-
 // Validate entry type
 const validateEntryType = (entryType) => {
     if (!["debit", "credit"].includes(entryType)) {
@@ -52,12 +48,7 @@ const validateAmount = (amount) => {
     if (significantDigits.length > 34) {
         throw new Error("Amount exceeds Decimal128 precision (34 digits)");
     }
-
-    try {
-        return mongoose.Types.Decimal128.fromString(amountString);
-    } catch {
-        throw new Error("Invalid amount precision or format");
-    }
+    return amountString;
 };
 
 // Validate MongoDB session

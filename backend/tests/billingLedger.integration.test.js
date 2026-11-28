@@ -115,9 +115,7 @@ test("Billing ledger MongoDB integration tests", {
             );
 
             assert.equal(entry.amount.toString(), amount);
-            assert.ok(
-                entry.amount instanceof mongoose.Types.Decimal128
-            );
+            assert.equal(entry.amount._bsontype, "Decimal128");
         });
 
         await t.test("maps duplicate entry errors correctly", async () => {
