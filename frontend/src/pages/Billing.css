@@ -1,0 +1,129 @@
+.bl-title {
+  font-size: 24px;
+  color: #0f2a4a;
+}
+
+.bl-sub {
+  color: #6b7280;
+  font-size: 14px;
+  margin: 4px 0 20px;
+}
+
+.bl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.bl-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.bl-card-label {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.bl-card-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.bl-panel {
+  background: #fff;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.bl-filters {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.bl-filters input,
+.bl-filters select {
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.bl-filters input {
+  flex: 1;
+  min-width: 0;
+}
+
+.bl-table-wrap {
+  overflow-x: auto;
+}
+
+.bl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 720px;
+}
+
+.bl-table th,
+.bl-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+
+.bl-table th {
+  color: #6b7280;
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.bl-table .num {
+  text-align: right;
+}
+
+.bl-empty {
+  text-align: center !important;
+  color: #9ca3af;
+  padding: 28px 12px !important;
+}
+
+.bl-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bl-completed {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.bl-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.bl-failed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+@media (max-width: 600px) {
+  .bl-filters {
+    flex-direction: column;
+  }
+}
