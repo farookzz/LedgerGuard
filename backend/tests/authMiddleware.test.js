@@ -1,4 +1,3 @@
-
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -100,6 +99,31 @@ test("Token signed with another secret should return 401", () => {
             role: "user"
         },
         "different-test-secret"
+    );
+
+    const req = {
+        headers: { authorization: `Bearer ${token}` }
+    };
+
+    const res = createResponse();
+
+    authMiddleware(req, res, () => {});
+
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.message, "Invalid or expired token.");
+});
+
+test("Token signed with unsupported algorithm should return 401", () => {
+    const token = jwt.sign(
+        {
+            userId: "user123",
+            tenantId: "tenant123",
+            role: "user"
+        },
+        process.env.JWT_SECRET,
+        {
+            algorithm: "HS384"
+        }
     );
 
     const req = {
