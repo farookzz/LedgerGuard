@@ -24,7 +24,13 @@ const tenantMiddleware = async (req, res, next) => {
         next();
 
     } catch (error) {
-        console.error("Tenant middleware error:", error.message);
+        console.error(JSON.stringify({
+            level: "error",
+            message: "Tenant database resolution failed",
+            timestamp: new Date().toISOString(),
+            requestId: req.requestId || null,
+            errorName: error.name || "Error"
+        }));
 
         return res.status(403).json({
             success: false,
