@@ -230,6 +230,47 @@ test("retrieves a ledger entry by tenant and entry ID", async () => {
     assert.equal(result, expectedRecord);
 });
 
+
+test("prevents one tenant from retrieving another tenant's ledger entry", async () => {
+    let receivedFilter;
+
+    const storedRecord = {
+        entryId: "entry123",
+        tenantId: "tenant1"
+    };
+
+    const LedgerEntry = {
+        findOne(filter) {
+            receivedFilter = filter;
+
+            return {
+                exec: async () => {
+                    if (
+                        storedRecord.tenantId === filter.tenantId &&
+                        storedRecord.entryId === filter.entryId
+                    ) {
+                        return storedRecord;
+                    }
+
+                    return null;
+                }
+            };
+        }
+    };
+
+    const result = await getLedgerEntryById({
+        LedgerEntry,
+        tenantId: "tenant2",
+        entryId: "entry123"
+    });
+
+    assert.deepEqual(receivedFilter, {
+        tenantId: "tenant2",
+        entryId: "entry123"
+    });
+
+    assert.equal(result, null);
+});
 test("retrieves entries using tenant-specific filters", async () => {
     let receivedFilter;
     let receivedLimit;

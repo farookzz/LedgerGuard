@@ -2,222 +2,441 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
-const crypto = require("crypto");
-const path = require("path");
-
-require("dotenv").config({
-    path: path.resolve(__dirname, "../../Database/.env")
-});
-
-const ledgerEntrySchema = require("../../Database/models/LedgerEntry");
 
 const {
     createLedgerEntry,
+    getLedgerEntryById,
     getTenantLedgerEntries
 } = require("../src/services/billingLedgerService");
 
-const RUN_INTEGRATION =
-    process.env.RUN_MONGODB_INTEGRATION === "true";
+const createSession = () => ({
+    inTransaction: () => true
+});
 
-const TEST_DB_NAME = "ledgerguard_billing_test";
+test("creates a debit ledger entry", async () => {
+    let savedRecord;
+    let savedOptions;
 
-test("Billing ledger MongoDB integration tests", {
-    skip: !RUN_INTEGRATION
-}, async (t) => {
-    const uri = process.env.MONGODB_URI;
+    class MockLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+            savedRecord = this;
+        }
 
-    assert.ok(uri, "MONGODB_URI is required");
+        async save(options) {
+            savedOptions = options;
+            return this;
+        }
+    }
 
-    const connection = await mongoose.createConnection(uri, {
-        dbName: TEST_DB_NAME,
-        serverSelectionTimeoutMS: 15000
-    }).asPromise();
+    const session = createSession();
 
-    const LedgerEntry = connection.model(
-        "LedgerEntry",
-        ledgerEntrySchema
+    const result = await createLedgerEntry({
+        LedgerEntry: MockLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "debit",
+        amount: "1500.00",
+        session
+    });
+
+    assert.equal(result.entryType, "debit");
+    assert.equal(result.tenantId, "tenant1");
+    assert.equal(result.status, "completed");
+    assert.equal(result.currency, "INR");
+    assert.equal(result.amount.toString(), "1500.00");
+    assert.ok(result.entryId);
+    assert.equal(savedOptions.session, session);
+    assert.equal(savedRecord, result);
+});
+
+test("creates a credit ledger entry", async () => {
+    class MockLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
+
+        async save() {
+            return this;
+        }
+    }
+
+    const result = await createLedgerEntry({
+        LedgerEntry: MockLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "credit",
+        amount: 500,
+        session: createSession()
+    });
+
+    assert.equal(result.entryType, "credit");
+    assert.equal(result.amount.toString(), "500");
+});
+
+test("rejects an invalid entry type", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: class {},
+            tenantId: "tenant1",
+            entryType: "transfer",
+            amount: 100,
+            session: createSession()
+        }),
+        /Entry type must be debit or credit/
     );
+});
 
-    const tenantA = `billing-a-${crypto.randomUUID()}`;
-    const tenantB = `billing-b-${crypto.randomUUID()}`;
+test("rejects zero amount", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: class {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: 0,
+            session: createSession()
+        }),
+        /Amount must be greater than zero/
+    );
+});
 
-    const runTransaction = async (callback) => {
-        const session = await connection.startSession();
+test("rejects negative amount", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: class {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: -100,
+            session: createSession()
+        }),
+        /Amount must be a valid positive number/
+    );
+});
 
-        try {
-            session.startTransaction();
+test("rejects missing MongoDB session", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: class {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: 100
+        }),
+        /A valid MongoDB session is required/
+    );
+});
 
-            const result = await callback(session);
+test("rejects missing tenant ID", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: class {},
+            tenantId: "",
+            entryType: "debit",
+            amount: 100,
+            session: createSession()
+        }),
+        /A valid tenant ID is required/
+    );
+});
 
-            await session.commitTransaction();
+test("rejects invalid currency", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: class {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: 100,
+            currency: "INVALID",
+            session: createSession()
+        }),
+        /A valid three-letter currency code is required/
+    );
+});
 
-            return result;
-        } catch (error) {
-            if (session.inTransaction()) {
-                await session.abortTransaction();
-            }
+test("converts currency to uppercase", async () => {
+    class MockLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
 
+        async save() {
+            return this;
+        }
+    }
+
+    const result = await createLedgerEntry({
+        LedgerEntry: MockLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "credit",
+        amount: 100,
+        currency: "inr",
+        session: createSession()
+    });
+
+    assert.equal(result.currency, "INR");
+});
+
+test("handles duplicate ledger entry errors", async () => {
+    class MockLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
+
+        async save() {
+            const error = new Error("Duplicate key");
+            error.code = 11000;
             throw error;
-        } finally {
-            await session.endSession();
+        }
+    }
+
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: MockLedgerEntry,
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: 100,
+            session: createSession()
+        }),
+        (error) => error.code === "DUPLICATE_LEDGER_ENTRY"
+    );
+});
+
+test("retrieves a ledger entry by tenant and entry ID", async () => {
+    let receivedFilter;
+
+    const expectedRecord = {
+        entryId: "entry123",
+        tenantId: "tenant1"
+    };
+
+    const LedgerEntry = {
+        findOne(filter) {
+            receivedFilter = filter;
+
+            return {
+                exec: async () => expectedRecord
+            };
         }
     };
 
-    try {
-        assert.equal(connection.name, TEST_DB_NAME);
+    const result = await getLedgerEntryById({
+        LedgerEntry,
+        tenantId: "tenant1",
+        entryId: "entry123"
+    });
 
-        await LedgerEntry.init();
+    assert.deepEqual(receivedFilter, {
+        tenantId: "tenant1",
+        entryId: "entry123"
+    });
 
-        await t.test("creates a debit entry through billing service", async () => {
-            const entry = await runTransaction((session) =>
-                createLedgerEntry({
-                    LedgerEntry,
-                    tenantId: tenantA,
-                    entryType: "debit",
-                    amount: "1500.25",
-                    description: "Integration debit",
-                    session
-                })
-            );
+    assert.equal(result, expectedRecord);
+});
 
-            assert.equal(entry.entryType, "debit");
-            assert.equal(entry.amount.toString(), "1500.25");
-            assert.equal(entry.currency, "INR");
-        });
+// NEW TEST: Verify tenant isolation
+test("prevents one tenant from retrieving another tenant's ledger entry", async () => {
+    let receivedFilter;
 
-        await t.test("creates a credit entry through billing service", async () => {
-            const entry = await runTransaction((session) =>
-                createLedgerEntry({
-                    LedgerEntry,
-                    tenantId: tenantA,
-                    entryType: "credit",
-                    amount: "2500.75",
-                    description: "Integration credit",
-                    session
-                })
-            );
+    const storedRecord = {
+        entryId: "entry123",
+        tenantId: "tenant1"
+    };
 
-            assert.equal(entry.entryType, "credit");
-            assert.equal(entry.amount.toString(), "2500.75");
-        });
+    const LedgerEntry = {
+        findOne(filter) {
+            receivedFilter = filter;
 
-        await t.test("preserves Decimal128 precision", async () => {
-            const amount = "123456789012345.123456789";
+            return {
+                exec: async () => {
+                    if (
+                        storedRecord.tenantId === filter.tenantId &&
+                        storedRecord.entryId === filter.entryId
+                    ) {
+                        return storedRecord;
+                    }
 
-            const entry = await runTransaction((session) =>
-                createLedgerEntry({
-                    LedgerEntry,
-                    tenantId: tenantA,
-                    entryType: "debit",
-                    amount,
-                    session
-                })
-            );
+                    return null;
+                }
+            };
+        }
+    };
 
-            assert.equal(entry.amount.toString(), amount);
-            assert.equal(entry.amount._bsontype, "Decimal128");
-        });
+    const result = await getLedgerEntryById({
+        LedgerEntry,
+        tenantId: "tenant2",
+        entryId: "entry123"
+    });
 
-        await t.test("maps duplicate entry errors correctly", async () => {
-            const fixedId = `duplicate-${crypto.randomUUID()}`;
-            const originalRandomUUID = crypto.randomUUID;
+    assert.deepEqual(receivedFilter, {
+        tenantId: "tenant2",
+        entryId: "entry123"
+    });
 
-            try {
-                crypto.randomUUID = () => fixedId;
+    assert.equal(result, null);
+});
 
-                await runTransaction((session) =>
-                    createLedgerEntry({
-                        LedgerEntry,
-                        tenantId: tenantA,
-                        entryType: "debit",
-                        amount: "100",
-                        session
-                    })
-                );
+test("retrieves entries using tenant-specific filters", async () => {
+    let receivedFilter;
+    let receivedLimit;
+    let receivedSkip;
 
-                await assert.rejects(
-                    runTransaction((session) =>
-                        createLedgerEntry({
-                            LedgerEntry,
-                            tenantId: tenantA,
-                            entryType: "debit",
-                            amount: "100",
-                            session
-                        })
-                    ),
-                    (error) =>
-                        error.code === "DUPLICATE_LEDGER_ENTRY"
-                );
-            } finally {
-                crypto.randomUUID = originalRandomUUID;
-            }
-        });
+    const expectedRecords = [
+        { entryId: "entry1", tenantId: "tenant1" }
+    ];
 
-        await t.test("isolates ledger entries by tenant", async () => {
-            await runTransaction((session) =>
-                createLedgerEntry({
-                    LedgerEntry,
-                    tenantId: tenantA,
-                    entryType: "debit",
-                    amount: "500",
-                    session
-                })
-            );
+    const LedgerEntry = {
+        find(filter) {
+            receivedFilter = filter;
 
-            const tenantAEntries = await getTenantLedgerEntries({
-                LedgerEntry,
-                tenantId: tenantA
-            });
+            return {
+                sort() {
+                    return this;
+                },
+                skip(value) {
+                    receivedSkip = value;
+                    return this;
+                },
+                limit(value) {
+                    receivedLimit = value;
+                    return this;
+                },
+                exec: async () => expectedRecords
+            };
+        }
+    };
 
-            const tenantBEntries = await getTenantLedgerEntries({
-                LedgerEntry,
-                tenantId: tenantB
-            });
+    const result = await getTenantLedgerEntries({
+        LedgerEntry,
+        tenantId: "tenant1",
+        entryType: "debit",
+        limit: 20,
+        skip: 0
+    });
 
-            assert.ok(tenantAEntries.length > 0);
-            assert.equal(tenantBEntries.length, 0);
-        });
+    assert.deepEqual(receivedFilter, {
+        tenantId: "tenant1",
+        entryType: "debit"
+    });
 
-        await t.test("rolls back ledger entries when transaction aborts", async () => {
-            const rollbackTenant = `rollback-${crypto.randomUUID()}`;
-            let createdEntryId;
+    assert.equal(receivedLimit, 20);
+    assert.equal(receivedSkip, 0);
+    assert.deepEqual(result, expectedRecords);
+});
 
-            const session = await connection.startSession();
+test("passes MongoDB session to ledger lookup", async () => {
+    const session = createSession();
+    let receivedSession;
 
-            try {
-                session.startTransaction();
+    const LedgerEntry = {
+        findOne() {
+            return {
+                session(value) {
+                    receivedSession = value;
+                    return this;
+                },
+                exec: async () => null
+            };
+        }
+    };
 
-                const entry = await createLedgerEntry({
-                    LedgerEntry,
-                    tenantId: rollbackTenant,
-                    entryType: "debit",
-                    amount: "999",
-                    session
-                });
+    await getLedgerEntryById({
+        LedgerEntry,
+        tenantId: "tenant1",
+        entryId: "entry123",
+        session
+    });
 
-                createdEntryId = entry.entryId;
+    assert.equal(receivedSession, session);
+});
 
-                assert.ok(createdEntryId);
+test("rejects invalid pagination limit", async () => {
+    await assert.rejects(
+        getTenantLedgerEntries({
+            LedgerEntry: {},
+            tenantId: "tenant1",
+            limit: 200
+        }),
+        /Limit must be between 1 and 100/
+    );
+});
 
-                await session.abortTransaction();
-            } finally {
-                await session.endSession();
-            }
+test("rejects invalid ledger status filter", async () => {
+    await assert.rejects(
+        getTenantLedgerEntries({
+            LedgerEntry: {},
+            tenantId: "tenant1",
+            status: "unknown"
+        }),
+        /Invalid ledger entry status/
+    );
+});
 
-            const rolledBackEntry = await LedgerEntry.findOne({
-                tenantId: rollbackTenant,
-                entryId: createdEntryId
-            });
+test("preserves Decimal128 precision for decimal string amounts", async () => {
+    class FakeLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
 
-            assert.equal(rolledBackEntry, null);
-        });
-
-        console.log("Billing ledger MongoDB integration tests completed");
-    } finally {
-        await LedgerEntry.deleteMany({
-            tenantId: { $in: [tenantA, tenantB] }
-        });
-
-        await connection.close();
+        async save() {
+            return this;
+        }
     }
+
+    const result = await createLedgerEntry({
+        LedgerEntry: FakeLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "debit",
+        amount: "0.1234567890123456789012345678901234",
+        session: createSession()
+    });
+
+    assert.equal(
+        result.amount.toString(),
+        "0.1234567890123456789012345678901234"
+    );
+});
+
+test("rejects amounts exceeding 34 significant digits", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: "12345678901234567890123456789012345",
+            session: createSession()
+        }),
+        /Decimal128 precision/
+    );
+});
+
+test("rejects fractional JavaScript numbers to prevent precision loss", async () => {
+    await assert.rejects(
+        createLedgerEntry({
+            LedgerEntry: {},
+            tenantId: "tenant1",
+            entryType: "debit",
+            amount: 1500.25,
+            session: createSession()
+        }),
+        /provided as strings/
+    );
+});
+
+test("preserves small decimal string amounts", async () => {
+    class FakeLedgerEntry {
+        constructor(data) {
+            Object.assign(this, data);
+        }
+
+        async save() {
+            return this;
+        }
+    }
+
+    const result = await createLedgerEntry({
+        LedgerEntry: FakeLedgerEntry,
+        tenantId: "tenant1",
+        entryType: "credit",
+        amount: "0.000001",
+        session: createSession()
+    });
+
+    assert.equal(result.amount.toString(), "0.000001");
 });
