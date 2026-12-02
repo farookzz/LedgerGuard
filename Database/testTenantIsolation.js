@@ -4,10 +4,13 @@ const { getTenantDatabase } = require("./config/tenantDatabase");
 
 const runTest = async () => {
     const uniqueId = Date.now().toString();
+
     const tenantAId = `LG11_A_${uniqueId}`;
     const tenantBId = `LG11_B_${uniqueId}`;
+
     const databaseA = `ledgerguard_lg11_a_${uniqueId}`;
     const databaseB = `ledgerguard_lg11_b_${uniqueId}`;
+
     const testUserId = `TEST_USER_${uniqueId}`;
 
     let Tenant;
@@ -47,7 +50,8 @@ const runTest = async () => {
             userId: testUserId,
             tenantId: tenantAId,
             name: "Isolation Test User",
-            email: `test_${uniqueId}@example.com`
+            email: `test_${uniqueId}@example.com`,
+            passwordHash: "test-only-password-hash"
         });
 
         console.log("Test user created in Tenant A");
@@ -75,24 +79,31 @@ const runTest = async () => {
     } catch (error) {
         console.error("Tenant isolation test failed:", error.message);
         process.exitCode = 1;
+
     } finally {
-        if (tenantA) {
-            await tenantA.models.User.deleteMany({
-                userId: testUserId
-            });
-        }
+        try {
+            if (tenantA) {
+                await tenantA.models.User.deleteMany({
+                    userId: testUserId
+                });
+            }
 
-        if (tenantB) {
-            await tenantB.models.User.deleteMany({
-                userId: testUserId
-            });
-        }
+            if (tenantB) {
+                await tenantB.models.User.deleteMany({
+                    userId: testUserId
+                });
+            }
 
-        if (Tenant) {
-            await Tenant.deleteMany({
-                tenantId: { $in: [tenantAId, tenantBId] }
-            });
-            console.log("Temporary tenant records cleaned up");
+            if (Tenant) {
+                await Tenant.deleteMany({
+                    tenantId: { $in: [tenantAId, tenantBId] }
+                });
+
+                console.log("Temporary tenant records cleaned up");
+            }
+        } catch (cleanupError) {
+            console.error("Cleanup failed:", cleanupError.message);
+            process.exitCode = 1;
         }
 
         await mongoose.disconnect();
