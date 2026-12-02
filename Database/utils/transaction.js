@@ -7,11 +7,11 @@ const executeTransaction = async (tenantId, callback) => {
 
     const { connection, models } = await getTenantDatabase(tenantId);
 
-    await Promise.all([
-        models.Invoice.init(),
-        models.LedgerEntry.init()
-    ]);
-
+await Promise.all([
+    models.Invoice.init(),
+    models.LedgerEntry.init(),
+    models.Idempotency.init()
+]);
     const session = await connection.startSession();
 
     try {

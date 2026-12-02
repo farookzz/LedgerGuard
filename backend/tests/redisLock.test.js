@@ -9,29 +9,36 @@ const { setTimeout: delay } = require("node:timers/promises");
 const redisClient = require("../src/config/redis");
 const { acquireLock, releaseLock } = require("../src/services/redisLock");
 
+const runRedisIntegration =
+    process.env.RUN_REDIS_INTEGRATION === "true";
+
 before(async () => {
+    if (!runRedisIntegration) return;
+
     if (!redisClient.isOpen) {
         await redisClient.connect();
     }
 });
 
 after(async () => {
-    if (redisClient.isOpen) {
+    if (runRedisIntegration && redisClient.isOpen) {
         await redisClient.quit();
     }
 });
 
-test("First lock acquisition should succeed", async () => {
+test("First lock acquisition should succeed", {
+    skip: !runRedisIntegration
+}, async () => {
     const key = `lock:test:${randomUUID()}`;
-
     const token = await acquireLock(key);
 
     assert.ok(token);
-
     await releaseLock(key, token);
 });
 
-test("Second acquisition of the same lock should fail", async () => {
+test("Second acquisition of the same lock should fail", {
+    skip: !runRedisIntegration
+}, async () => {
     const key = `lock:test:${randomUUID()}`;
 
     const token1 = await acquireLock(key);
@@ -43,21 +50,22 @@ test("Second acquisition of the same lock should fail", async () => {
     await releaseLock(key, token1);
 });
 
-test("Wrong token should not release the lock", async () => {
+test("Wrong token should not release the lock", {
+    skip: !runRedisIntegration
+}, async () => {
     const key = `lock:test:${randomUUID()}`;
-
     const token = await acquireLock(key);
 
     const released = await releaseLock(key, "wrong-token");
 
     assert.equal(released, false);
-
     await releaseLock(key, token);
 });
 
-test("Correct token should release the lock", async () => {
+test("Correct token should release the lock", {
+    skip: !runRedisIntegration
+}, async () => {
     const key = `lock:test:${randomUUID()}`;
-
     const token = await acquireLock(key);
 
     const released = await releaseLock(key, token);
@@ -65,7 +73,9 @@ test("Correct token should release the lock", async () => {
     assert.equal(released, true);
 });
 
-test("Expired lock should allow a new acquisition", async () => {
+test("Expired lock should allow a new acquisition", {
+    skip: !runRedisIntegration
+}, async () => {
     const key = `lock:test:${randomUUID()}`;
 
     const token1 = await acquireLock(key, 200);
@@ -80,7 +90,9 @@ test("Expired lock should allow a new acquisition", async () => {
     await releaseLock(key, token2);
 });
 
-test("Only one simultaneous acquisition should succeed", async () => {
+test("Only one simultaneous acquisition should succeed", {
+    skip: !runRedisIntegration
+}, async () => {
     const key = `lock:test:${randomUUID()}`;
 
     const results = await Promise.all([

@@ -8,6 +8,7 @@ const Tenant = mongoose.connection.models.Tenant ||
 const invoiceSchema = require("../models/Invoice");
 const userSchema = require("../models/User");
 const ledgerEntrySchema = require("../models/LedgerEntry");
+const idempotencySchema = require("../models/Idempotency");
 
 const getTenantDatabase = async (tenantId) => {
     if (!tenantId || typeof tenantId !== "string") {
@@ -37,7 +38,7 @@ const getTenantDatabase = async (tenantId) => {
         { useCache: true }
     );
 
-    const models = {
+       const models = {
         Invoice: tenantConnection.models.Invoice ||
             tenantConnection.model("Invoice", invoiceSchema),
 
@@ -45,7 +46,10 @@ const getTenantDatabase = async (tenantId) => {
             tenantConnection.model("User", userSchema),
 
         LedgerEntry: tenantConnection.models.LedgerEntry ||
-            tenantConnection.model("LedgerEntry", ledgerEntrySchema)
+            tenantConnection.model("LedgerEntry", ledgerEntrySchema),
+
+        Idempotency: tenantConnection.models.Idempotency ||
+            tenantConnection.model("Idempotency", idempotencySchema)
     };
 
     return {
