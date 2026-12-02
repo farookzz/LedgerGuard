@@ -100,6 +100,29 @@ const serializeLedgerEntry = (entry) => {
     };
 };
 
+const sendExistingIdempotencyResult = (res, record, requestHash) => {
+    const result = validateExistingIdempotencyRecord({
+        existingRecord: record,
+        requestHash
+    });
+
+    if (result.action === "replay") {
+        return res
+            .status(record.response.statusCode)
+            .json(JSON.parse(JSON.stringify(record.response.body)));
+    }
+
+    if (result.action === "in_progress") {
+        return res.status(409).json({
+            success: false,
+            code: "IDEMPOTENCY_REQUEST_IN_PROGRESS",
+            message: "A request with this idempotency key is already processing"
+        });
+    }
+
+    return null;
+};
+
 router.post(
     "/ledger",
     authMiddleware,
@@ -139,41 +162,66 @@ router.post(
                 idempotencyKey: normalizedKey
             }).exec();
 
-            const existingResult = validateExistingIdempotencyRecord({
+            const existingResponse = sendExistingIdempotencyResult(
+                res,
                 existingRecord,
                 requestHash
-            });
+            );
 
-            if (existingResult.action === "replay") {
-                const savedResponse = existingResult.response;
-
-                return res
-                    .status(savedResponse.statusCode)
-                    .json(savedResponse.body);
-            }
-
-            if (existingResult.action === "in_progress") {
-                return res.status(409).json({
-                    success: false,
-                    code: "IDEMPOTENCY_REQUEST_IN_PROGRESS",
-                    message: "A request with this idempotency key is already processing"
-                });
+            if (existingResponse) {
+                return existingResponse;
             }
 
             // Reserve the key in its own transaction.
-            // Capture the reservation's ownership token.
-            const reservation = await executeTransaction(
-                tenantId,
-                async ({ session, models }) => {
-                    return await reserveIdempotencyKey({
-                        Idempotency: models.Idempotency,
-                        tenantId,
-                        idempotencyKey: normalizedKey,
-                        requestHash,
-                        session
-                    });
+            // A concurrent request may win this reservation.
+            let reservation;
+
+            try {
+                reservation = await executeTransaction(
+                    tenantId,
+                    async ({ session, models }) => {
+                        return await reserveIdempotencyKey({
+                            Idempotency: models.Idempotency,
+                            tenantId,
+                            idempotencyKey: normalizedKey,
+                            requestHash,
+                            session
+                        });
+                    }
+                );
+            } catch (error) {
+                const isWriteConflict =
+                    error.code === 112 ||
+                    error.code === 11201 ||
+                    error.hasErrorLabel?.("TransientTransactionError");
+
+                if (!isWriteConflict) {
+                    throw error;
                 }
-            );
+
+                // Re-check after the competing transaction has had a chance
+                // to commit its reservation.
+                const concurrentRecord = await req.models.Idempotency.findOne({
+                    tenantId,
+                    idempotencyKey: normalizedKey
+                }).exec();
+
+                if (!concurrentRecord) {
+                    throw error;
+                }
+
+                const concurrentResponse = sendExistingIdempotencyResult(
+                    res,
+                    concurrentRecord,
+                    requestHash
+                );
+
+                if (concurrentResponse) {
+                    return concurrentResponse;
+                }
+
+                throw error;
+            }
 
             if (!reservation || !reservation.transactionId) {
                 throw new Error("Idempotency reservation token was not returned");
@@ -223,8 +271,7 @@ router.post(
 
         } catch (error) {
             // Mark failed only if this request successfully reserved the key.
-            // The ownership token prevents an older request from changing
-            // a newer retry's reservation.
+            // The ownership token protects a newer retry's reservation.
             if (reservationCreated && transactionId) {
                 try {
                     await executeTransaction(
