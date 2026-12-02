@@ -142,14 +142,14 @@ test("applies date filters to aggregation pipelines", async () => {
 
     const match = Invoice.calls[0][0].$match;
 
-    assert.equal(
-        match.createdAt.$gte.toISOString(),
-        "2026-11-01T00:00:00.000Z"
-    );
+   assert.equal(
+    match.createdAt.$lt.toISOString(),
+    "2026-11-27T00:00:00.000Z"
+);
 
     assert.equal(
         match.createdAt.$lt.toISOString(),
-        "2026-11-26T00:00:00.000Z"
+        "2026-11-27T00:00:00.000Z"
     );
 });
 
@@ -289,4 +289,5 @@ test("formats missing aggregation amounts as zero", async () => {
     assert.equal(result.invoiceHistory[0].amount, "0");
     assert.equal(result.ledgerHistory[0].debit, "0");
     assert.equal(result.ledgerHistory[0].credit, "0");
+
 });

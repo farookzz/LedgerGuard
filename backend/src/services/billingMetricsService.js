@@ -34,15 +34,24 @@ const getBillingMetrics = async ({
         dateFilter.$gte = start;
     }
 
-    if (endDate !== undefined) {
-        const end = new Date(endDate);
+if (endDate !== undefined) {
+    const end = new Date(endDate);
 
-        if (Number.isNaN(end.getTime())) {
-            throw new Error("Invalid end date");
-        }
-
-        dateFilter.$lt = end;
+    if (Number.isNaN(end.getTime())) {
+        throw new Error("Invalid end date");
     }
+
+    // Date-only end dates are inclusive.
+    // Timestamp-based end dates remain exclusive.
+    if (
+        typeof endDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(endDate)
+    ) {
+        end.setUTCDate(end.getUTCDate() + 1);
+    }
+
+    dateFilter.$lt = end;
+}
 
     if (
         dateFilter.$gte &&
