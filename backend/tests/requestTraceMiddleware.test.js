@@ -1,3 +1,4 @@
+
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
@@ -82,4 +83,44 @@ test("Request completion should produce a trace log", () => {
     assert.equal(logEntry.path, "/api/health");
     assert.equal(logEntry.statusCode, 200);
     assert.ok(logEntry.durationMs >= 0);
+});
+
+test("Trace logs should not expose authorization headers or request body", () => {
+    const req = createMockRequest();
+
+    req.headers = {
+        authorization: "Bearer secret-token"
+    };
+
+    req.body = {
+        password: "secret-password"
+    };
+
+    const res = createMockResponse();
+
+    let loggedMessage;
+    const originalLog = console.log;
+
+    try {
+        console.log = (message) => {
+            loggedMessage = message;
+        };
+
+        requestTraceMiddleware(req, res, () => {});
+
+        res.emit("finish");
+
+    } finally {
+        console.log = originalLog;
+    }
+
+    assert.ok(loggedMessage);
+
+    assert.equal(loggedMessage.includes("secret-token"), false);
+    assert.equal(loggedMessage.includes("secret-password"), false);
+
+    const logEntry = JSON.parse(loggedMessage);
+
+    assert.equal(logEntry.requestId, req.requestId);
+    assert.equal(logEntry.message, "HTTP request completed");
 });
