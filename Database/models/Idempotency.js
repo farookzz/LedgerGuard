@@ -14,7 +14,8 @@ const idempotencySchema = new mongoose.Schema(
         },
         requestHash: {
             type: String,
-            required: true
+            required: true,
+            trim: true
         },
         status: {
             type: String,
@@ -41,6 +42,7 @@ const idempotencySchema = new mongoose.Schema(
     }
 );
 
+// Prevent duplicate idempotency keys for the same tenant.
 idempotencySchema.index(
     { tenantId: 1, idempotencyKey: 1 },
     { unique: true }

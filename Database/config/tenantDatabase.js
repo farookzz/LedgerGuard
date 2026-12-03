@@ -38,7 +38,7 @@ const getTenantDatabase = async (tenantId) => {
         { useCache: true }
     );
 
-    const models = {
+       const models = {
         Invoice: tenantConnection.models.Invoice ||
             tenantConnection.model("Invoice", invoiceSchema),
 
