@@ -121,7 +121,8 @@ test(
                                             tenantId,
                                             idempotencyKey: key,
                                             requestHash,
-                                            status: "processing"
+                                            status: "processing",
+                                            transactionId: `duplicate-test-${Date.now()}`
                                         });
 
                                     await duplicate.save({ session });

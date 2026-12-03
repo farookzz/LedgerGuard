@@ -258,7 +258,7 @@ test(
                 "Failed reservation must be persisted"
             );
 
-            assert.equal(failedRecord.response, undefined);
+            assert.equal(failedRecord.response, null);
 
             // Retry using exactly the same key and payload.
             const retryResponse = await sendRequest(
@@ -317,6 +317,7 @@ test(
 
             const bodyA = await responseA.json();
             const bodyB = await responseB.json();
+
             console.log("Concurrent response A:", responseA.status, bodyA);
             console.log("Concurrent response B:", responseB.status, bodyB);
 
@@ -325,19 +326,19 @@ test(
                 responseB.status
             ].sort((a, b) => a - b);
 
- assert.ok(
-    statuses[0] === 201 &&
-    (statuses[1] === 201 || statuses[1] === 409),
-    `Expected one successful request and one success or conflict. Got: ${statuses}`
-);
+            assert.ok(
+                statuses[0] === 201 &&
+                (statuses[1] === 201 || statuses[1] === 409),
+                `Expected one successful request and one success or conflict. Got: ${statuses}`
+            );
 
-if (responseA.status === 201 && responseB.status === 201) {
-    assert.deepEqual(
-        bodyA,
-        bodyB,
-        "Concurrent successful responses must replay the same result"
-    );
-}
+            if (responseA.status === 201 && responseB.status === 201) {
+                assert.deepEqual(
+                    bodyA,
+                    bodyB,
+                    "Concurrent successful responses must replay the same result"
+                );
+            }
 
             const successfulBody =
                 responseA.status === 201 ? bodyA : bodyB;
@@ -389,4 +390,3 @@ if (responseA.status === 201 && responseB.status === 201) {
         }
     }
 );
-
