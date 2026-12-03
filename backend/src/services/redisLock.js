@@ -1,33 +1,49 @@
 const { randomUUID } = require("crypto");
 const redisClient = require("../config/redis");
 
-// Acquire a Redis lock
-async function acquireLock(lockKey, ttl = 10000) {
+const DEFAULT_LOCK_TTL = 10000;
 
-    const lockToken = randomUUID();
-
-    const result = await redisClient.set(
-        lockKey,
-        lockToken,
-        {
-            NX: true,
-            PX: ttl
-        }
-    );
-
-    if (result === "OK") {
-        console.log("Lock acquired:", lockKey);
-
-        return lockToken;
+/**
+ * Acquire a distributed lock.
+ *
+ * Returns:
+ * - Unique token when lock is acquired.
+ * - null when the lock is already held.
+ */
+const acquireLock = async (key, ttl = DEFAULT_LOCK_TTL) => {
+    if (!key || typeof key !== "string") {
+        throw new Error("A valid lock key is required");
     }
 
-    console.log("Lock already held:", lockKey);
+    if (!Number.isInteger(ttl) || ttl <= 0) {
+        throw new Error("Lock TTL must be a positive integer");
+    }
 
-    return null;
-}
+    if (!redisClient.isOpen) {
+        throw new Error("Redis client is not connected");
+    }
 
-// Release a Redis lock safely
-async function releaseLock(lockKey, lockToken) {
+    const token = randomUUID();
+
+    const result = await redisClient.set(key, token, {
+        NX: true,
+        PX: ttl
+    });
+
+    return result === "OK" ? token : null;
+};
+
+/**
+ * Release a lock only when the supplied token owns it.
+ */
+const releaseLock = async (key, token) => {
+    if (!key || typeof key !== "string" || !token) {
+        return false;
+    }
+
+    if (!redisClient.isOpen) {
+        throw new Error("Redis client is not connected");
+    }
 
     const script = `
         if redis.call("GET", KEYS[1]) == ARGV[1] then
@@ -38,18 +54,12 @@ async function releaseLock(lockKey, lockToken) {
     `;
 
     const result = await redisClient.eval(script, {
-        keys: [lockKey],
-        arguments: [lockToken]
+        keys: [key],
+        arguments: [token]
     });
 
-    if (result === 1) {
-        console.log("Lock released:", lockKey);
-        return true;
-    }
-
-    console.log("Lock not released: ownership mismatch or expired");
-    return false;
-}
+    return result === 1;
+};
 
 module.exports = {
     acquireLock,

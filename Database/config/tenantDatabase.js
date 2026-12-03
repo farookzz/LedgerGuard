@@ -1,10 +1,10 @@
-
 const { mongoose } = require("./database");
 
 const tenantSchema = require("../models/Tenant").schema;
 
 const Tenant = mongoose.connection.models.Tenant ||
     mongoose.connection.model("Tenant", tenantSchema);
+
 const invoiceSchema = require("../models/Invoice");
 const userSchema = require("../models/User");
 const ledgerEntrySchema = require("../models/LedgerEntry");
