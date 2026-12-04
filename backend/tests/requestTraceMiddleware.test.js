@@ -124,3 +124,32 @@ test("Trace logs should not expose authorization headers or request body", () =>
     assert.equal(logEntry.requestId, req.requestId);
     assert.equal(logEntry.message, "HTTP request completed");
 });
+test("Request trace log should capture HTTP 500 status code", () => {
+    const req = createMockRequest();
+    const res = createMockResponse();
+
+    let loggedMessage;
+    const originalLog = console.log;
+
+    try {
+        console.log = (message) => {
+            loggedMessage = message;
+        };
+
+        requestTraceMiddleware(req, res, () => {});
+
+        res.statusCode = 500;
+        res.emit("finish");
+
+    } finally {
+        console.log = originalLog;
+    }
+
+    assert.ok(loggedMessage);
+
+    const logEntry = JSON.parse(loggedMessage);
+
+    assert.equal(logEntry.statusCode, 500);
+    assert.equal(logEntry.requestId, req.requestId);
+    assert.equal(logEntry.message, "HTTP request completed");
+});
