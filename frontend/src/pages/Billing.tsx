@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { ledgerEntries } from "../data/ledgerData";
@@ -18,26 +19,38 @@ export default function Billing() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("All");
 
-  // Is tenant ki entries + running balance (sirf Completed entries count hoti hain)
+  // Tenant entries with running balance (only Completed entries count)
   const rows = useMemo(() => {
-    let balance = 0;
-    return ledgerEntries
+    const entries = ledgerEntries
       .filter((e) => e.tenant === tenant)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .map((e) => {
-        if (e.status === "Completed") {
-          balance += e.type === "Charge" ? e.amount : -e.amount;
-        }
-        return { ...e, balance };
-      });
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    return entries.reduce(
+      (result, entry) => {
+        const previousBalance =
+          result.length > 0 ? result[result.length - 1].balance : 0;
+
+        const balance =
+          entry.status === "Completed"
+            ? previousBalance +
+              (entry.type === "Charge" ? entry.amount : -entry.amount)
+            : previousBalance;
+
+        result.push({ ...entry, balance });
+        return result;
+      },
+      [] as Array<(typeof entries)[number] & { balance: number }>
+    );
   }, [tenant]);
 
   const totalCharged = rows
     .filter((r) => r.type === "Charge" && r.status === "Completed")
     .reduce((sum, r) => sum + r.amount, 0);
+
   const totalPaid = rows
     .filter((r) => r.type === "Payment" && r.status === "Completed")
     .reduce((sum, r) => sum + r.amount, 0);
+
   const outstanding = rows.length > 0 ? rows[rows.length - 1].balance : 0;
   const pendingCount = rows.filter((r) => r.status === "Pending").length;
 
@@ -51,7 +64,7 @@ export default function Billing() {
         r.description.toLowerCase().includes(q)
       );
     })
-    .reverse(); // naya entry sabse upar
+    .reverse();
 
   return (
     <div>
@@ -65,14 +78,17 @@ export default function Billing() {
           <span className="bl-card-label">Total Charged</span>
           <span className="bl-card-value">{money.format(totalCharged)}</span>
         </div>
+
         <div className="bl-card">
           <span className="bl-card-label">Total Paid</span>
           <span className="bl-card-value">{money.format(totalPaid)}</span>
         </div>
+
         <div className="bl-card">
           <span className="bl-card-label">Outstanding</span>
           <span className="bl-card-value">{money.format(outstanding)}</span>
         </div>
+
         <div className="bl-card">
           <span className="bl-card-label">Pending Entries</span>
           <span className="bl-card-value">{pendingCount}</span>
@@ -88,6 +104,7 @@ export default function Billing() {
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search ledger"
           />
+
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as StatusFilter)}
@@ -113,6 +130,7 @@ export default function Billing() {
                 <th>Status</th>
               </tr>
             </thead>
+
             <tbody>
               {visible.length === 0 ? (
                 <tr>
