@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { analyticsData } from "../data/analyticsData";
 import type { MonthlyStat } from "../data/analyticsData";
 import "./Analytics.css";
+import { UsageChart, CostChart, OutcomeChart } from "../components/charts/AnalyticsCharts";
 
 type Ctx = { tenant: string };
 type Range = 3 | 6;
@@ -120,16 +121,17 @@ export default function Analytics() {
           <section className="an-charts">
             <div className="an-panel">
               <h2>API usage trend</h2>
-              <div className="an-chart-placeholder">
-                Chart will be added
-              </div>
+              <UsageChart rows={rows} />
             </div>
             <div className="an-panel">
-              <h2>Cost trend</h2>
-              <div className="an-chart-placeholder">
-                Chart will be added
-              </div>
+              <h2>Expenditure trend</h2>
+              <CostChart rows={rows} />
             </div>
+          </section>
+
+          <section className="an-panel an-block">
+            <h2>Transaction outcomes (historical)</h2>
+            <OutcomeChart rows={rows} />
           </section>
 
           <section className="an-panel">

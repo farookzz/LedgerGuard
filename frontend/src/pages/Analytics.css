@@ -150,3 +150,16 @@
     flex-direction: column;
   }
 }
+
+.an-chart-box {
+  position: relative;
+  height: 260px;
+}
+
+.an-block {
+  margin-bottom: 20px;
+}
+
+.an-charts .an-panel {
+  min-width: 0;
+}
