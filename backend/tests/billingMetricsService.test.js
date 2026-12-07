@@ -237,6 +237,49 @@ test("rejects invalid end date", async () => {
     );
 });
 
+test("rejects invalid calendar date for start date", async () => {
+    const { Invoice, LedgerEntry } = createModels();
+
+    await assert.rejects(
+        getBillingMetrics({
+            Invoice,
+            LedgerEntry,
+            tenantId: "tenant-1",
+            startDate: "2026-02-31"
+        }),
+        /Invalid start date/
+    );
+});
+
+test("rejects invalid calendar date for end date", async () => {
+    const { Invoice, LedgerEntry } = createModels();
+
+    await assert.rejects(
+        getBillingMetrics({
+            Invoice,
+            LedgerEntry,
+            tenantId: "tenant-1",
+            endDate: "2026-02-31"
+        }),
+        /Invalid end date/
+    );
+});
+
+test("accepts valid leap year date", async () => {
+    const { Invoice, LedgerEntry } = createModels();
+
+    await getBillingMetrics({
+        Invoice,
+        LedgerEntry,
+        tenantId: "tenant-1",
+        startDate: "2024-02-29"
+    });
+
+    assert.equal(
+        Invoice.calls[0][0].$match.createdAt.$gte.toISOString(),
+        "2024-02-29T00:00:00.000Z"
+    );
+});
 test("rejects start date after end date", async () => {
     const { Invoice, LedgerEntry } = createModels();
 
