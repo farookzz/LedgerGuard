@@ -7,12 +7,12 @@ const getBillingMetrics = async ({
     endDate,
     granularity = "day"
 }) => {
-    // Validate tenant
+    
     if (!tenantId || typeof tenantId !== "string" || !tenantId.trim()) {
         throw new Error("A valid tenant ID is required");
     }
 
-    // Validate models
+    
     if (!Invoice || typeof Invoice.aggregate !== "function") {
         throw new Error("A valid Invoice model is required");
     }
@@ -21,28 +21,27 @@ const getBillingMetrics = async ({
         throw new Error("A valid LedgerEntry model is required");
     }
 
-    // Validate date filters
+    
     const dateFilter = {};
 
     if (startDate !== undefined) {
         const start = new Date(startDate);
 
-        if (Number.isNaN(start.getTime())) {
+    if (Number.isNaN(start.getTime())) {
             throw new Error("Invalid start date");
         }
 
         dateFilter.$gte = start;
     }
 
-if (endDate !== undefined) {
+    if (endDate !== undefined) {
     const end = new Date(endDate);
 
     if (Number.isNaN(end.getTime())) {
         throw new Error("Invalid end date");
     }
 
-    // Date-only end dates are inclusive.
-    // Timestamp-based end dates remain exclusive.
+    
     if (
         typeof endDate === "string" &&
         /^\d{4}-\d{2}-\d{2}$/.test(endDate)
@@ -58,10 +57,7 @@ if (endDate !== undefined) {
         dateFilter.$lt &&
         dateFilter.$gte >= dateFilter.$lt
     ) {
-        throw new Error("Start date must be before end date");
-    }
-
-    // Validate history granularity
+        throw new Error("Start date must be before end date")
     if (!["day", "month"].includes(granularity)) {
         throw new Error("Granularity must be day or month");
     }
@@ -77,7 +73,7 @@ if (endDate !== undefined) {
     const dateFormat =
         granularity === "month" ? "%Y-%m" : "%Y-%m-%d";
 
-    // Invoice summary
+    
     const invoiceSummary = await Invoice.aggregate([
         { $match: match },
         {
@@ -93,7 +89,7 @@ if (endDate !== undefined) {
         { $sort: { "_id.currency": 1, "_id.status": 1 } }
     ]);
 
-    // Ledger summary
+    
     const ledgerSummary = await LedgerEntry.aggregate([
         { $match: match },
         {
@@ -116,7 +112,7 @@ if (endDate !== undefined) {
         }
     ]);
 
-    // Historical invoice metrics
+    
     const invoiceHistory = await Invoice.aggregate([
         { $match: match },
         {
@@ -138,7 +134,7 @@ if (endDate !== undefined) {
         { $sort: { "_id.period": 1, "_id.currency": 1 } }
     ]);
 
-    // Historical ledger metrics
+    
     const ledgerHistory = await LedgerEntry.aggregate([
         { $match: match },
         {
@@ -177,7 +173,7 @@ if (endDate !== undefined) {
         { $sort: { "_id.period": 1, "_id.currency": 1 } }
     ]);
 
-    // Convert MongoDB numeric values to strings
+    
     const formatAmount = (amount) =>
         amount === null || amount === undefined
             ? "0"
