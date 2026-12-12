@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const idempotencySchema = new mongoose.Schema(
@@ -8,35 +7,30 @@ const idempotencySchema = new mongoose.Schema(
             required: true,
             trim: true
         },
-
         idempotencyKey: {
             type: String,
             required: true,
             trim: true
         },
-
         requestHash: {
             type: String,
             required: true,
             trim: true
         },
-
         status: {
             type: String,
             enum: ["processing", "completed", "failed"],
-            default: "processing"
+            default: "processing",
+            required: true
         },
-
         transactionId: {
             type: String,
-            default: null
+            required: true
         },
-
         response: {
             type: mongoose.Schema.Types.Mixed,
-            default: undefined
+            default: null
         },
-
         completedAt: {
             type: Date,
             default: null
