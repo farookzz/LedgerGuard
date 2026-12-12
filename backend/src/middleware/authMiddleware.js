@@ -2,27 +2,33 @@
 const { verifyToken } = require("../utils/jwt");
 
 const authMiddleware = (req, res, next) => {
+    const authHeader = req.headers.authorization;
+
+    // Validate Bearer token format
+    if (typeof authHeader !== "string") {
+        return res.status(401).json({
+            success: false,
+            message: "Access denied. No token provided."
+        });
+    }
+
+    const tokenMatch = authHeader.match(/^Bearer\s+(\S+)$/i);
+
+    if (!tokenMatch) {
+        return res.status(401).json({
+            success: false,
+            message: "Invalid authorization header."
+        });
+    }
+
     try {
-        // Get token from Authorization header
-        const authHeader = req.headers.authorization;
+        const token = tokenMatch[1];
 
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({
-                success: false,
-                message: "Access denied. No token provided."
-            });
-        }
-
-        // Extract token
-        const token = authHeader.split(" ")[1];
-
-        // Verify token
+        // Verify JWT using the existing JWT utility
         const decoded = verifyToken(token);
 
-        // Store verified user details
         req.user = decoded;
 
-        // Allow request to continue
         next();
 
     } catch (error) {

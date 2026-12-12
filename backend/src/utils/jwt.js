@@ -8,6 +8,7 @@ const generateToken = (payload) => {
     }
 
     return jwt.sign(payload, process.env.JWT_SECRET, {
+        algorithm: "HS256",
         expiresIn: process.env.JWT_EXPIRES_IN || "1h"
     });
 };
@@ -18,7 +19,9 @@ const verifyToken = (token) => {
         throw new Error("JWT_SECRET is not configured");
     }
 
-    return jwt.verify(token, process.env.JWT_SECRET);
+    return jwt.verify(token, process.env.JWT_SECRET, {
+        algorithms: ["HS256"]
+    });
 };
 
 module.exports = {

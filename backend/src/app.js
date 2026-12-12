@@ -4,15 +4,23 @@ const cors = require("cors");
 const helmet = require("helmet");
 
 const gatewayRoutes = require("./routes/gatewayRoutes");
+const requestTraceMiddleware = require("./middleware/requestTraceMiddleware");
 
 const app = express();
 
-// Middleware
+// Security headers
 app.use(helmet());
+
+// CORS
 app.use(cors());
+
+// Request tracing and logging (before body parsing)
+app.use(requestTraceMiddleware);
+
+// Request parsing
 app.use(express.json());
 
-// Routes
+// API routes
 app.use("/api", gatewayRoutes);
 
 module.exports = app;
