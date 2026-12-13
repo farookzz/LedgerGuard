@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { ledgerEntries } from "../data/ledgerData";
@@ -23,7 +22,11 @@ export default function Billing() {
   const rows = useMemo(() => {
     const entries = ledgerEntries
       .filter((e) => e.tenant === tenant)
-      .sort((a, b) => a.date.localeCompare(b.date));
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          a.id.localeCompare(b.id, undefined, { numeric: true })
+      );
 
     return entries.reduce(
       (result, entry) => {

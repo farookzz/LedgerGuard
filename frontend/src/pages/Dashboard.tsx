@@ -1,5 +1,7 @@
 import { useOutletContext } from "react-router-dom";
 import "./Dashboard.css";
+import { analyticsData } from "../data/analyticsData";
+import { UsageChart } from "../components/charts/AnalyticsCharts";
 
 type Ctx = { tenant: string };
 
@@ -19,6 +21,9 @@ const recent = [
 
 export default function Dashboard() {
   const { tenant } = useOutletContext<Ctx>();
+    const rows = [...(analyticsData[tenant] ?? [])]
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .slice(-6);
 
   return (
     <div>
@@ -38,7 +43,11 @@ export default function Dashboard() {
 
       <section className="db-panel">
         <h2>Usage trend</h2>
-        <div className="db-chart-placeholder">Chart will appear here</div>
+         {rows.length === 0 ? (
+          <div className="db-chart-placeholder">No usage data available.</div>
+        ) : (
+          <UsageChart rows={rows} />
+        )}
       </section>
 
       <section className="db-panel">

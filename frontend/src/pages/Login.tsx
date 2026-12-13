@@ -1,13 +1,15 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import "./Login.css";
 import { useNavigate } from "react-router-dom";
+import { isApiEnabled, loginUser, saveSession } from "../services/authApi";
+import "./Login.css";
 
-type FormErrors = { email?: string; password?: string };
+type FormErrors = { tenantId?: string; email?: string; password?: string };
 type Status = "idle" | "loading" | "error" | "success";
 
 export default function Login() {
   const navigate = useNavigate();
+  const [tenantId, setTenantId] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -17,6 +19,9 @@ export default function Login() {
 
   const validate = (): FormErrors => {
     const newErrors: FormErrors = {};
+    if (isApiEnabled && !tenantId.trim()) {
+      newErrors.tenantId = "Tenant ID is required";
+    }
     if (!email.trim()) {
       newErrors.email = "Work email is required";
     } else if (!/^\S+@\S+\.\S+$/.test(email)) {
@@ -24,8 +29,6 @@ export default function Login() {
     }
     if (!password) {
       newErrors.password = "Password is required";
-    } else if (password.length < 8) {
-      newErrors.password = "Password must be at least 8 characters";
     }
     return newErrors;
   };
@@ -42,16 +45,17 @@ export default function Login() {
     }
 
     setStatus("loading");
-    // Fake API call (baad me real API se replace hoga)
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    if (email === "demo@ledgerguard.com" && password === "Password@123") {
+    try {
+      const result = await loginUser(tenantId.trim(), email.trim(), password);
+      saveSession(result.token, result.user);
       setStatus("success");
       setMessage("Login successful! Redirecting...");
       setTimeout(() => navigate("/dashboard"), 800);
-    } else {
+    } catch (err) {
       setStatus("error");
-      setMessage("Invalid email or password. Please try again.");
+      setMessage(
+        err instanceof Error ? err.message : "Something went wrong. Try again."
+      );
     }
   };
 
@@ -73,6 +77,25 @@ export default function Login() {
         )}
 
         <form onSubmit={handleSubmit} noValidate>
+          {isApiEnabled && (
+            <div className="form-group">
+              <label htmlFor="tenantId">Tenant ID</label>
+              <input
+                id="tenantId"
+                type="text"
+                placeholder="Your organisation ID"
+                value={tenantId}
+                onChange={(e) => setTenantId(e.target.value)}
+                className={errors.tenantId ? "input-error" : ""}
+                disabled={status === "loading"}
+                autoComplete="organization"
+              />
+              {errors.tenantId && (
+                <span className="error-text">{errors.tenantId}</span>
+              )}
+            </div>
+          )}
+
           <div className="form-group">
             <label htmlFor="email">Work email</label>
             <input

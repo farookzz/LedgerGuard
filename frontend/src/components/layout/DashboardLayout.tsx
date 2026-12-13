@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import {
+  clearSession,
+  getStoredUser,
+  isApiEnabled,
+} from "../../services/authApi";
 import "./DashboardLayout.css";
 
 const tenants = ["Acme Corp", "Globex Ltd", "Initech"];
@@ -13,12 +18,13 @@ const navItems = [
 ];
 
 export default function DashboardLayout() {
+  const user = getStoredUser();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [tenant, setTenant] = useState(tenants[0]);
+  const [tenant, setTenant] = useState(user?.tenantId ?? tenants[0]);
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
+    clearSession();
     navigate("/login");
   };
 
@@ -66,22 +72,28 @@ export default function DashboardLayout() {
 
           <div className="dl-tenant">
             <label htmlFor="tenant">Organisation</label>
-            <select
-              id="tenant"
-              value={tenant}
-              onChange={(e) => setTenant(e.target.value)}
-            >
-              {tenants.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+            {isApiEnabled ? (
+              <strong id="tenant">{tenant}</strong>
+            ) : (
+              <select
+                id="tenant"
+                value={tenant}
+                onChange={(e) => setTenant(e.target.value)}
+              >
+                {tenants.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="dl-user">
-            <div className="dl-avatar">N</div>
-            <span className="dl-username">Nandani</span>
+            <div className="dl-avatar">
+              {(user?.name ?? "U").charAt(0).toUpperCase()}
+            </div>
+            <span className="dl-username">{user?.name ?? "User"}</span>
           </div>
         </header>
 
