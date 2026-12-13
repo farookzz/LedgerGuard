@@ -35,8 +35,12 @@ export default function Transactions() {
     () =>
       transactions
         .filter((t) => t.tenant === tenant)
-        .sort((a, b) => b.date.localeCompare(a.date)),
-    [tenant]
+          .sort(
+           (a, b) =>
+            b.date.localeCompare(a.date) ||
+            b.id.localeCompare(a.id, undefined, { numeric: true })
+           ),
+        [tenant]
   );
 
   const count = (s: TxnStatus) => rows.filter((r) => r.status === s).length;

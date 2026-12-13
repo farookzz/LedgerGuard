@@ -108,3 +108,8 @@
   background: #fee2e2;
   color: #991b1b;
 }
+
+.db-panel .an-chart-box {
+  position: relative;
+  height: 260px;
+}
